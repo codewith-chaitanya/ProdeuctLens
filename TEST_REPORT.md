@@ -1,5 +1,48 @@
 # ProductLens backend test report
 
+## Consumer decision API · 19 December 2026
+
+**PARTIAL overall.** The consumer API, offline evidence lookup and four new products passed their checks. A second independently accessible seller of an identical verified variant was unavailable. No strongest live endorsement was issued.
+
+| Check | Result | Evidence and limitations |
+| --- | --- | --- |
+| Original backend and regression suite | PASS | 44 baseline tests passed before changes. The final 64 tests passed, including 20 consumer tests. Python compilation, JavaScript syntax and `pip check` passed. HTTPX TestClient still emits a deprecation warning. |
+| Offline API and citations | PASS | Tests denied all calls to the guarded transport while exercising imports, FTS5, lookup, missing data and report retrieval. Saved report JSON matched the response. Source citations were checked against stored field values and locators. |
+| Browser extension | PASS for collector and submission | A fresh headless Edge profile loaded the unpacked extension. The test rendered the actual guarded [Decathlon pump page](https://www.decathlon.in/p/8543432/cycling-mountain-bike-hand-pump) with third-party requests and scripts blocked. It ran the extension's collector and submitted the result through its actual service worker. The API saved SKU 8543432 at ₹849. Loopback HTTP analysis properly returned Insufficient Evidence for the capture alone. A GET returned the identical report. The toolbar click itself was not automated. |
+| OCR and open product databases | PASS | A [public bottle photo](https://images.openbeautyfacts.org/images/products/890/103/091/3006/front_en.6.400.jpg) was read locally and yielded Insufficient Evidence by itself. The [food record](https://world.openfoodfacts.org/api/v3.6/product/8901058900194) and [beauty record](https://world.openbeautyfacts.org/api/v3.6/product/8901030913006) matched exact GTINs. Second reads confirmed the ingredients. Wheat and fragrance exclusion profiles each produced Not Recommended. Without those preferences the cached records yielded Insufficient Evidence because prices were unavailable. |
+| Claim, safety and reliability handling | PASS for scoped rules | Tested supported, contradictory and unverified numeric claims, the sugar-free boundary, non-addition wording, fragrance, negative language, explicit exclusions and missing specifications. Boundary tests exercise rule inputs only. No product safety determination, laboratory result, independent reliability measurement or recall clearance was inferred. |
+| Prices and alternatives | PARTIAL | Real prices, MRP arithmetic, a displayed discount, separate pack identities, alternative products and same-merchant history were checked. Two third-party stores failed TLS validation and the power-bank manufacturer's page returned 429. No alternative price was attributed to the exact model without proof. |
+| Five recommendation labels | PARTIAL live coverage | Four labels occurred in live or saved-data checks. The Recommended eligibility gate passed a truth-table test, including rejection when each prerequisite is removed. No two qualifying same-GTIN merchants were available to demonstrate that label end to end. |
+
+### Newly selected Indian listings
+
+The sampler selected product URLs randomly within category filters before field inspection. Each price and product name was compared with a second read of the listing. A capture of the same public product JSON was ingested as a separate observation and never counted as another seller. Results reflect the latest offline replay with final safety rules. Prices are observations from 16:51 IST.
+
+| Source | Result | Decision and checks |
+| --- | --- | --- |
+| [Decathlon Escape 100 17 L backpack](https://www.decathlon.in/p/8649041/hiking-backpack-escape-100-17l-deep-blue) | PASS | Worth Considering. ₹399 and ₹799 MRP. The 27 L bag is a different alternative. |
+| [Decathlon Arpenaz 100 27 L backpack](https://www.decathlon.in/p/8999006/hiking-backpack-27-l-arpenaz-100-grey) | PASS | Worth Considering. ₹1,599 and ₹3,999 MRP. The price comparison does not imply equal capacity or durability. |
+| [Reliance Digital URBN Nano Camo power bank](https://www.reliancedigital.in/product/urbn-20000-mah-225w-nano-power-bank-camo-m5ow45-8831587) | PASS | Buy with Caution. ₹1,699 is 66.01% below ₹4,999, consistent with the displayed 66%. Model UPR208_CO had a one-year warranty and a seller statement about BIS. The register was not independently verified. |
+| [The Whole Truth Choco Fruit Crunch Muesli](https://thewholetruthfoods.com/products/choco-fruit-crunch-muesli-350g-3) | PASS | Worth Considering. The selected 350 g pack was ₹405. Ingredient names were checked against the embedded product data. Milk powder and almonds were flagged for review. Other offers were kept separate. |
+
+An intentionally restrictive ₹1 budget produced Not Recommended for each observed offer. These are test profiles, not personal recommendations. The reports cite the supplied preference as well as the product evidence. All four comparisons remained grounded after replay with live retrieval off.
+
+### Reproducing failures and fixes
+
+- The initial test harness failed on trailing whitespace in the muesli's JSON-LD name, then hit the local 12-request limit. The comparison now normalizes whitespace and waits for Retry-After. The exact four URLs passed on retest. A same-store product ID check linked the retailer capture when GTIN and SKU were absent.
+- The first browser binary returned a spawn error. Installed Edge worked with an isolated test profile and its sandbox enabled. No user profile was changed.
+- Windows Application Control blocked scikit-learn's compiled `_cyutility` import. The optional installation was removed. RapidFuzz, Python regular expressions, FTS5 and explicit rules handle the required matching and comparisons. Sentence Transformers and DeBERTa were not installed. Similarity does not decide truth or safety. There is no Ollama, generative model or paid API.
+- To verify a second merchant, add a permitted, accessible product URL through `POST /research` with discovery disabled. Use the resulting IDs together in `POST /analysis`. Verify GTIN, pack, edition, currency, availability and seller identity. For a site with failed TLS or a rate limit, wait for valid TLS or service recovery. Keep verification enabled. Captures may inform comparisons but cannot satisfy the independent-retrieval requirement.
+- Original and corrected evidence are in `runtime/consumer-20261219T112001Z` and `runtime/consumer-20261219T112117Z`. Use the latter's `latest` IDs and `latest_verdict` values for the final replay. Open database and photo checks are in `runtime/inputs-20261219T112402Z`. The extension run is in `runtime/extension-test.db`. The two timed observations for each backpack and the power bank matched in `runtime/history-20261219T112733Z`. All three comparisons distinguished historical reads from competing sellers. Local evidence is excluded from Git.
+
+### Sources and licence review
+
+The FTS5 reference snapshot includes [Indian packaged commodity declarations](https://consumeraffairs.gov.in/public/upload/admin/cmsfiles/whatsnews/Declaration_of_mandatory_information_on_the_outer_retail_package_-_reg._whatsnews.pdf), [FSSAI food labels and allergens](https://fssai.gov.in/docs/food-law/regulations/Comp_Labelling_Display_Version_IX_04_12_2026.pdf), [FSSAI advertising and nutrient claims](https://www.fssai.gov.in/docs/food-law/regulations/Compendium_Advertising_Claims_Regulations_14_12_2022.pdf), [CDSCO cosmetics labelling](https://cdsco.gov.in/opencms/resources/UploadCDSCOWeb/2022/cos_rules/Cosmetics%20Rules%202020.pdf), [the BIS electronics registration order](https://www.bis.gov.in/wp-content/uploads/2021/11/Electronics-and-Information-Technology-Goods-Requirement-of-Compulsory-Registration-Order-2021-1.pdf) and [fragrance background from the US FDA](https://www.fda.gov/cosmetics/cosmetic-ingredients/fragrances-cosmetics). Each record gives a source, scope and review date. Applicability, changes, exceptions and registration validity need case-specific review. A missing field in captured material is not proof of a legal violation.
+
+[Validra](https://github.com/dhruvpatel16120/Validra) identifies Apache-2.0. Its evidence preservation and routing of uncertainty to human review informed the design. [CompliAI](https://github.com/Ujjwal212004/CompliAI) describes field-level checks and staged analysis. Its README licence section describes the hackathon and does not clearly grant reuse rights. Both were consulted for approaches only. No code, models, data or assets were copied from either project.
+
+## Original research backend · Prompt 1
+
 **19 December 2026 · India · Overall PARTIAL.** The backend completed real discovery, extraction, storage and rereads. The limits are provider access, catalog coverage and identification when a label lacks unique evidence. No frontend was built.
 
 ## How verification worked

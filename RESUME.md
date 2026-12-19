@@ -1,6 +1,6 @@
 # Resume ProductLens
 
-Backend only. Start with AGENTS.md, PROGRESS.md and TEST_REPORT.md. Source files and tests are checkpointed in local Git. There is no frontend or public deployment.
+Backend and a capture-only browser extension. Start with AGENTS.md, PROGRESS.md and TEST_REPORT.md. Source files and tests are checkpointed in local Git. There is no main frontend or public deployment.
 
 ## Start on this Windows machine
 
@@ -23,7 +23,55 @@ python -m venv .venv
 
 Tesseract 5.4 is already installed with English and orientation data. If absent on another Windows machine, install the open-source engine with `winget install --exact --id UB-Mannheim.TesseractOCR` and verify the executable and English language data. Set `TESSERACT_CMD` to a different executable path if needed. Set `OCR_LANG` only for installed languages. The barcode decoder needs no external binary.
 
-## API
+## Consumer analysis
+
+Analysis defaults to local data. No external search, scraping, model download or API key is required to analyse existing evidence. For a first offline run, paste the text from a real package or product page when prompted.
+
+```powershell
+$base = 'http://127.0.0.1:8000'
+$label = Read-Host 'Paste one line from the label, for example the product name'
+$capture = Invoke-RestMethod "$base/capture/label" -Method Post -ContentType 'application/json' -Body (@{text=$label} | ConvertTo-Json)
+$body = @{run_ids=@($capture.id)} | ConvertTo-Json -Depth 6
+$result = Invoke-RestMethod "$base/analysis" -Method Post -ContentType 'application/json' -Body $body
+$result.recommendation
+$result.report | Format-List
+Invoke-RestMethod "$base/analysis/$($result.id)"
+```
+
+One line of text will usually yield Insufficient Evidence. For a live lookup use a public product URL, barcode or product name. A barcode can supply ingredients even when there is no price.
+
+```powershell
+$product = Read-Host 'Public product URL, name or GTIN'
+$request = @{text=$product; live=$true; preferences=@{budget_inr=2000}}
+$decision = Invoke-RestMethod "$base/analysis" -Method Post -ContentType 'application/json' -Body ($request | ConvertTo-Json -Depth 6)
+$decision.recommendation
+$decision.candidates | ConvertTo-Json -Depth 5
+```
+
+The sample budget is optional. Replace it with a personal limit or omit the preferences object. To combine evidence use `run_ids` instead of `text`. Put the primary run first. Use the zero-based `observation_index` of the intended variant from that run. The remaining IDs supply possible corroboration and alternatives. Setting `include_local` to false excludes automatic expansion beyond the requested evidence. The original records are retained.
+
+| Route | Usage |
+| --- | --- |
+| `POST /analysis` | Provide either `text` or up to ten `run_ids`. Only `text` with explicit `live=true` starts online research. Ambiguous selections return candidates and Insufficient Evidence. |
+| `GET /analysis/{id}` | Read a report snapshot with the supporting observations and rule versions. Run analysis again to reflect newer information. |
+| `GET /products?q=...` | Search the local FTS5 catalog for names, identifiers and product families. Returns run IDs, observation indices and source URLs. |
+| `GET /knowledge?q=...` | Look up local regulations and ingredient background. Omit the query to see all reviewed references. |
+| `POST /capture/label` | JSON with `text`. Use one field per line, for example `Name:`, `Brand:`, `GTIN:`, `Model:`, `Net quantity:`, `Ingredients:`, `Claim:`, `Price: ₹…`, `MRP: ₹…`, `Total sugars per 100g:` with grams, or `Spec Warranty:`. Keep the wording faithful to the source. |
+| `POST /capture/photo` | Multipart field `file` runs local barcode recognition and OCR. No online search. It retains extracted text and a digest, discarding the image. Use `/research/photo` only for online discovery. |
+| `POST /capture/browser` | Import public product JSON-LD, selected metadata and scoped visible declarations. No HTML or script execution. Captures are user-supplied evidence. |
+
+The optional preferences object accepts `budget_inr`, `avoid` (a list of ingredient terms) and `required_specs` (an object of exact field names to required strings). No diagnosis, allergen clearance or certification is inferred. Values in `required_specs` are exact text after trimming and case folding. Use comparable units. Local reports and preferences are stored in the selected SQLite database. This checkout can be synced by OneDrive.
+
+Read `recommendation.label` and `reason` first. Each report line has citation IDs. Resolve them in `citations` for source, field, original value, timestamp and extraction locator, versioned reference, inventory or profile details. Inspect `identity`, `excluded`, `missing`, `offers` and `alternatives` before relying on the result. Offers older than seven days, expired or unavailable offers and user captures cannot establish a verified current deal. MRP arithmetic does not prove a historical discount.
+
+## Install the optional capture extension
+
+1. In Edge or Chromium, open the extensions manager, enable developer mode and load the project's `extension` folder unpacked. Copy the displayed extension ID. The test used a temporary profile and did not install anything in your own browser.
+2. In the API terminal set `$env:PRODUCTLENS_EXTENSION_ID = 'your-32-letter-extension-id'`. Replace the entire placeholder, then start or restart the loopback server using the command above. The worker uses port 8000.
+3. Click the extension action on a public product page. An OK badge and tooltip give the saved run ID. A ! badge indicates an unsupported page or failed import. Inspect the tooltip and check `/health`, the exact extension ID and the presence of product markup. Never use a capture to circumvent an access restriction.
+4. Search `/products` or pass the run ID to `/analysis`. Captures and repeated reads from one merchant do not create independent sellers. Use the publicly displayed variant when selecting an offer. The capture removes page query strings and limits captured fields, so do not use it on personal or restricted pages.
+
+## Research API
 
 ```powershell
 $base = 'http://127.0.0.1:8000'
@@ -53,6 +101,20 @@ The Open Food Facts and Open Beauty Facts community records retain their origina
 
 ## Verification
 
+For the consumer API, run the following from the project root. The first command installs the optional extension test driver. Normal analysis uses only requirements.txt. The extension test requires installed Edge and a free loopback port 8000. It does not use the normal browser profile.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+.\.venv\Scripts\python.exe -X utf8 -m pytest -q
+.\.venv\Scripts\python.exe -X utf8 -m scripts.check_extension
+.\.venv\Scripts\python.exe -X utf8 -m scripts.check_sources
+.\.venv\Scripts\python.exe -X utf8 -m scripts.check_analysis
+```
+
+The last three use live public evidence. Keep the default rate limits. `check_analysis` can wait a minute when its request budget is exhausted. To repeat a sample, append `--retest runtime/consumer-20261219T112117Z`, or use `--replay runtime/consumer-20261219T112117Z` to reanalyse the saved database offline. These directories are local and ignored by Git. Substitute a newly generated directory on a fresh checkout. For two overlapping runs, pass the older and newer directories to `python -m scripts.check_history` to compare real time-separated observations.
+
+### Original research checks
+
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 -m pytest -q
 .\.venv\Scripts\python.exe -X utf8 -m scripts.verify_live
@@ -69,4 +131,5 @@ For a targeted recheck after a provider has recovered, append `--case food_gtin`
 - `net.py` implements the sole network boundary. `providers.py` contains the provider registry and Indian catalog directory.
 - `extract.py` reads public markup and product-scoped JSON. `match.py` evaluates identity and conflicting variants.
 - `research.py` coordinates the pipeline, `db.py` persists it and `main.py` exposes FastAPI.
-- Keep the project at the backend milestone. Further work should start from the documented coverage gaps or a new user request.
+- `capture.py` and `extension/worker.js` handle user-directed imports. `knowledge.py` holds reviewed sources, categories and FTS5 indexes. `analysis.py`, `findings.py` and `decision.py` handle identity, evidence, claim checks, price comparisons and purchase decisions.
+- Keep the project at the consumer API milestone. Further work should start from the documented coverage gaps or a new user request.
