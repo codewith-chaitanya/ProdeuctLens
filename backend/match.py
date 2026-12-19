@@ -14,12 +14,16 @@ def compact(s):
 
 
 def variants(s):
-    s = str(s).lower()
+    s = str(s).lower().replace("gray", "grey")
     result = {}
     for n, unit in re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(kg|g|gm|ml|l|gb|tb|mg|mah|pcs|pack|w)\b", s):
         kind, factor = {"kg": ("g", 1000), "gm": ("g", 1), "mg": ("g", .001),
                         "l": ("ml", 1000), "tb": ("gb", 1024)}.get(unit, (unit, 1))
         result.setdefault(kind, set()).add(round(float(n) * factor, 4))
+    for count in re.findall(r"\b(?:pack|box|set)\s+of\s+(\d+)(?![\d.]|\s*(?:g|kg|ml|l|mg)\b)", s):
+        result.setdefault("pack", set()).add(int(count))
+    for count in re.findall(r"\b(\d+)\s*[x×]\s*\d+\s*(?:g|kg|ml|l)\b", s):
+        result.setdefault("pack", set()).add(int(count))
     colors = set(words(s).split()) & set("black white red green blue grey pink orange purple yellow gold silver brown".split())
     if colors:
         result["color"] = colors
@@ -48,6 +52,8 @@ def match(target, fields):
     for k in asked.keys() & found.keys():
         if not asked[k].issubset(found[k]):
             return result("conflict", f"Different variant ({k})", 0)
+        if asked[k] != found[k] and not (code and other):
+            return result("unverified", f"Multiple possible variants ({k})", 55)
     if target.get("model") and fields.get("model") and compact(target["model"]) != compact(fields["model"]):
         return result("conflict", "Different model", 0)
     if code and other:

@@ -79,6 +79,14 @@ def facts(product, path, base):
     specs = {k: clean(product.get(k)) for k in ("categories", "packaging", "countries", "serving_size")
              if clean(product.get(k))}
     put(row, "specifications", specs, path)
+    nutriments = product.get("nutriments")
+    if isinstance(nutriments, dict) and product.get("nutrition_data_per") in ("100g", "100ml"):
+        basis = product["nutrition_data_per"]
+        grams = nutriments.get("sugars_100g")
+        if isinstance(grams, (int, float)) and 0 <= grams <= 100:
+            put(row, "sugars_" + basis, f"{grams} g", path + ".nutriments.sugars_100g / nutrition_data_per")
+    put(row, "allergens", clean(product.get("allergens")), path + ".allergens")
+    put(row, "may_contain", clean(product.get("traces")), path + ".traces")
     return row
 
 
@@ -130,6 +138,17 @@ def supplement(soup, raw, host, product):
             if key.lower() in ("model", "model number", "model name"):
                 put(extra, "model", val, f"HTML row {key}")
     put(extra, "specifications", specs, "HTML table, specifications list or definition list")
+    offers = many(product.get("offers"))
+    if len(offers) == 1 and isinstance(offers[0], dict) and offers[0].get("priceCurrency") == "INR":
+        amount = price(offers[0].get("price"))
+        visible = " ".join(soup.stripped_strings)
+        pairs = re.findall(r"₹\s*([\d,.]+)\s+MRP\s*:?\s*₹\s*([\d,.]+)(?:\s*(?:\(Inclusive of all taxes\))?\s*(\d+(?:\.\d+)?)%\s*OFF)?", visible, re.I)
+        supported = {(price(mrp), off) for sale, mrp, off in pairs if price(sale) and amount
+                     and Decimal(price(sale)) == Decimal(amount) and price(mrp)}
+        if len(supported) == 1:
+            mrp, off = supported.pop()
+            put(extra, "mrp", mrp, "Visible MRP beside matching INR offer")
+            put(extra, "discount_percent", off, "Visible % OFF adjacent to matching MRP")
     for selector in ('[itemprop="ingredients"]', "#ingredients", ".ingredient-list", ".ingredients-list"):
         tag = soup.select_one(selector)
         if tag:
@@ -176,7 +195,8 @@ def build_row(product, path, parent, offer, opath, base, extra, meta, multi):
         for dest, keys in {"name": ["name"], "brand": ["brand"], "description": ["description"],
                            "sku": ["sku"], "model": ["model"], "mpn": ["mpn"],
                            "ingredients": ["ingredients", "recipeIngredient"], "color": ["color"],
-                           "variant": ["size"], "availability": ["availability"]}.items():
+                           "variant": ["size"], "availability": ["availability"],
+                           "valid_until": ["priceValidUntil"]}.items():
             if obj is offer and dest == "name":
                 continue
             if obj is product and multi and dest == "sku":
@@ -200,6 +220,8 @@ def build_row(product, path, parent, offer, opath, base, extra, meta, multi):
                 put(row, key, price(obj.get(key)), f"{loc}.{key}")
         put(row, "currency", clean(obj.get("priceCurrency")), loc + ".priceCurrency")
     specs = {}
+    if not multi:
+        put(row, "product_id", clean(product.get("productID") or product.get("productId")), path + ".productID")
     for key in ("weight", "width", "height", "depth", "material", "color", "size", "category"):
         values = [clean(v) for v in many(product.get(key)) if clean(v)]
         if values:

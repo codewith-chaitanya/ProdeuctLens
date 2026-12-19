@@ -148,6 +148,9 @@ def test_evidence_precedence():
     assert match({"query": "Airdopes 181 Pro"}, {"model": "Airdopes 281 Pro"})["level"] == "conflict"
     assert match({"query": "Ninja Blast BC151INNV"}, {"model": "BC151INNV"})["level"] == "model"
     assert match({"query": "Ninja Blast"}, {"name": "Ninja Blast"})["level"] == "likely"
+    assert match({"query": "128GB phone"}, {"name": "128GB and 256GB phone"})["level"] == "unverified"
+    assert match({"query": "2 pack"}, {"variant": "pack of 3"})["level"] == "conflict"
+    assert match({"query": "2 x 100g"}, {"variant": "box of 100g"})["level"] == "unverified"
 
 
 def test_real_offer_excerpt():

@@ -1,5 +1,16 @@
 # ProductLens progress
 
+## Checkpoint 4 — consumer analysis API, 19 December 2026
+
+**Backend implemented. Verification PARTIAL across external sources.** Read the consumer section of TEST_REPORT.md before interpreting the results. No main frontend was built. The extension is a capture action only.
+
+1. Re-read the project rules and saved checkpoints. All 44 original tests passed. Added checks for pack counts and ambiguous storage variants before building the comparison layer. Existing research and saved runs remain available.
+2. Added offline label, OCR and explicit-click browser imports, an indexed Indian reference library, SQLite FTS5 catalog search, immutable report snapshots and optional live analysis. Successful guarded retrievals, user captures and personal preferences retain separate attribution.
+3. Added conservative identity matching, scoped claim checks, missing information, ingredient and spec comparisons, safety and warranty limits, discount arithmetic, history, family alternatives and five purchase decisions. Reports use structured findings and templates. No generative models, paid services or universal scores.
+4. Rechecked four new listings, two Open Facts GTINs, a real package image and a capture through an isolated Edge extension worker. Fixed a verification failure on whitespace, respected the API rate limit, separated variant-specific IDs and marked an unverified power-bank registration for review. All 64 offline tests passed. Three real pairs of differently timed observations passed the price-history check.
+
+The primary remaining live gap is a second accessible seller carrying the very same verified variant. No strongest endorsement was issued on live data. The local comparisons and evidence-backed fallback decisions work with stored sources. No background process or user-browser installation was left running.
+
 ## Checkpoint 1 — environment
 
 Started in an empty repository. Created a Python 3.14 virtual environment and pinned the installed packages in requirements.txt. Installed FastAPI, Uvicorn, Beautiful Soup, Pillow, RapidFuzz, pytest and HTTPX with their dependencies. pip check passed. Found Tesseract 5.4 with eng and osd on Windows. Outbound HTTP requires approved network access in this sandbox.

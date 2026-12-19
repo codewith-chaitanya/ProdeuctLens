@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "ProductLens local capture",
+  "version": "1.0.0",
+  "description": "Save public product details to your local ProductLens API on an explicit click.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": { "default_title": "Capture this product for ProductLens" },
+  "background": { "service_worker": "worker.js" }
+}

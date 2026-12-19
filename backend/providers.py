@@ -82,7 +82,7 @@ def web_search(query, provider):
 
 FACT_FIELDS = ("code,product_name,product_name_en,generic_name,generic_name_en,brands,quantity,"
                "ingredients_text,ingredients_text_en,labels,image_url,image_front_url,image_ingredients_url,"
-               "categories,packaging,countries,serving_size")
+               "categories,packaging,countries,serving_size,allergens,traces,nutrition_data_per,nutriments")
 
 
 def open_facts(query, code, kind):
@@ -125,6 +125,7 @@ SITES = {
     "www.bigbasket.com": ("retailer", "grocery beauty", ""),
     "www.decathlon.in": ("brand_store", "sports", "decathlon"),
     "www.boat-lifestyle.com": ("brand_store", "electronics audio", "boat"),
+    "urbnworld.com": ("brand_store", "electronics", "urbn"),
     "thewholetruthfoods.com": ("brand_store", "grocery", "whole truth"),
     "beminimalist.co": ("brand_store", "beauty", "minimalist"),
     "himalayawellness.in": ("brand_store", "beauty", "himalaya"),
