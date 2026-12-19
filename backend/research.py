@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from . import db
 from .extract import extract
-from .inputs import Input, query_from
+from .inputs import Input, decode_image, query_from, thumbnail
 from .match import match
 from .net import now, transport
 from .providers import (SEARCH_PROVIDERS, Batch, directory, failure, groups, open_facts,
@@ -56,9 +56,39 @@ def local_links(gtin):
         return [row[0] for row in rows]
 
 
+def compare_photos(pixels, run):
+    """Rerank nearly identical package images. This cannot establish an exact GTIN."""
+    checked = {}
+    for row in sorted(run["observations"], key=lambda r: r["match"]["score"] or 0, reverse=True):
+        candidates = row["fields"].get("images")
+        if not candidates or row["match"]["level"] not in ("likely", "unverified"):
+            continue
+        url = candidates[0]
+        if url not in checked:
+            if len(checked) >= 4:
+                continue
+            page = transport.get(url, limit=3_000_000)
+            entry = dict(page.metadata(), provider="Package comparison", role="image", cached=False)
+            run["sources"].append(entry)
+            checked[url] = None
+            if page.status == "ok":
+                try:
+                    reference = thumbnail(decode_image(page.body))
+                    rms = (sum((a-b)**2 for a, b in zip(reference, pixels)) / len(pixels)) ** .5
+                    checked[url] = round(rms, 2)
+                except ValueError as exc:
+                    entry.update(status="parse_error", detail=str(exc))
+        if checked[url] is not None:
+            row["match"].update(reference_image=url, thumbnail_rgb_rmse=checked[url])
+            if checked[url] <= 6:
+                row["match"].update(level="visual", reason="Near-identical package image, GTIN unconfirmed")
+
+
 def research(item: Input, *, discover=True, max_pages=4):
     db.init()
-    run = {"id": uuid.uuid4().hex, "started": now(), "input": asdict(item),
+    data = asdict(item)
+    data.pop("thumbnail")
+    run = {"id": uuid.uuid4().hex, "started": now(), "input": data,
            "sources": [], "observations": []}
     target = {"query": item.query, "gtin": item.gtin}
     leads, seen = [], set()
@@ -129,12 +159,14 @@ def research(item: Input, *, discover=True, max_pages=4):
             row["match"] = {"level": "direct", "reason": "Offer on supplied page", "score": None}
         else:
             row["match"] = match(target, row["fields"])
-    rank = {"direct": 5, "exact": 4, "model": 3, "likely": 2, "unverified": 1, "conflict": 0}
+    if item.thumbnail and not item.gtin:
+        compare_photos(item.thumbnail, run)
+    rank = {"direct": 6, "exact": 5, "visual": 4, "model": 3, "likely": 2, "unverified": 1, "conflict": 0}
     run["observations"].sort(key=lambda r: (rank[r["match"]["level"]], r["match"]["score"] or 0), reverse=True)
     if run["observations"]:
         run["status"] = run["observations"][0]["match"]["level"]
     else:
-        states = {s["status"] for s in run["sources"]}
+        states = {s["status"] for s in run["sources"] if s["status"] != "unconfigured"}
         run["status"] = ("blocked" if "blocked" in states else "error" if states & {"error", "parse_error"}
                          else "no_results")
     run["finished"] = now()

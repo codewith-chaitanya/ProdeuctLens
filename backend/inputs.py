@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -25,6 +25,7 @@ class Input:
     gtin: str = ""
     url: str = ""
     ocr_status: str = ""
+    thumbnail: bytes = field(default=b"", repr=False)
 
 
 def valid_gtin(s: str) -> bool:
@@ -75,16 +76,25 @@ def tesseract() -> str | None:
     return str(candidate) if candidate.is_file() else None
 
 
-def photo(data: bytes) -> Input:
+def decode_image(data: bytes):
     if not data or len(data) > MAX_PHOTO:
         raise ValueError("Supply a JPEG, PNG or WebP up to 8 MiB")
     try:
         with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as src:
             if src.width * src.height > MAX_PIXELS:
                 raise ValueError("Image exceeds 20 megapixels")
-            img = ImageOps.exif_transpose(src).convert("RGB")
+            return ImageOps.exif_transpose(src).convert("RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValueError("Unsupported or damaged image") from exc
+
+
+def thumbnail(img):
+    return img.resize((24, 24), Image.Resampling.LANCZOS).tobytes()
+
+
+def photo(data: bytes) -> Input:
+    img = decode_image(data)
+    pixels = thumbnail(img)
     codes = {code for code in read_codes(img) if valid_gtin(code)}
     if len(codes) > 1:
         raise ValueError("Multiple barcodes detected. Crop to one product")
@@ -112,4 +122,4 @@ def photo(data: bytes) -> Input:
     q = " ".join(tokens[:3])
     if not code and not q:
         raise ValueError(f"No readable label or valid barcode (OCR {status})")
-    return Input("photo", text, q if not code else "", code, ocr_status=status)
+    return Input("photo", text, q if not code else "", code, ocr_status=status, thumbnail=pixels)

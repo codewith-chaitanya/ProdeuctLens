@@ -11,6 +11,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 UA = "ProductLens/0.1 (local product research; India)"
@@ -169,6 +170,17 @@ class Transport:
         if gap > 0:
             time.sleep(gap)
 
+    def cooldown(self, host, retry_after=""):
+        seconds = 300
+        if retry_after:
+            try:
+                seconds = max(seconds, int(retry_after) if retry_after.isdecimal() else
+                              parsedate_to_datetime(retry_after).timestamp() - time.time())
+            except (ValueError, TypeError, OverflowError, OSError):
+                pass
+        with self.lock:
+            self.next_time[host] = max(self.next_time.get(host, 0), time.monotonic() + seconds)
+
     def policy(self, url):
         u = urlsplit(url)
         root = f"{u.scheme}://{u.netloc}"
@@ -236,13 +248,11 @@ class Transport:
                             current = dest
                             continue
                         if resp.status in (401, 403, 407, 429, 451, 202):
-                            if resp.status in (202, 403, 429):
-                                with self.lock:
-                                    cooldown = resp.getheader("Retry-After", "")
-                                    self.next_time[u.hostname] = time.monotonic() + max(
-                                        300, int(cooldown) if cooldown.isdecimal() else 0)
+                            self.cooldown(u.hostname, resp.getheader("Retry-After", ""))
                             raise Denied(f"Access restricted or pending (HTTP {resp.status})")
                         if resp.status != 200:
+                            if resp.status == 503:
+                                self.cooldown(u.hostname, resp.getheader("Retry-After", ""))
                             page.status = "not_found" if resp.status in (404, 410) else "error"
                             page.detail = f"HTTP {resp.status}"
                             return page
@@ -263,6 +273,7 @@ class Transport:
                         if resp.length:
                             raise OSError("Truncated body")
                         if CHALLENGE.search(buf):
+                            self.cooldown(u.hostname)
                             raise Denied("Challenge or CAPTCHA")
                         page.body = bytes(buf)
                         page.sha256 = hashlib.sha256(buf).hexdigest()
