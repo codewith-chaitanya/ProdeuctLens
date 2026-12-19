@@ -106,7 +106,10 @@ def photo(data: bytes) -> Input:
             status = "error"
     if not code:
         code = next((n for n in re.findall(r"(?<!\d)\d{8,14}(?!\d)", text) if valid_gtin(n)), "")
-    q = query_from(text)
+    # Sparse OCR often appends noisy slogans. Use a short, legible label prefix
+    # for discovery and retain the untouched OCR output for review.
+    tokens = [w for w in query_from(text).split() if len(w) >= 3 and not w.isdecimal()]
+    q = " ".join(tokens[:3])
     if not code and not q:
         raise ValueError(f"No readable label or valid barcode (OCR {status})")
     return Input("photo", text, q if not code else "", code, ocr_status=status)
